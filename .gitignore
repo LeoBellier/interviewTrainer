@@ -4,3 +4,4 @@ lib/
 node_modules/
 include/
 scriptCreator/__pycache__
+data/
