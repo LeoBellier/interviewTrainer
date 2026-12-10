@@ -76,6 +76,21 @@ async def get_question_links_for_company(page: Page, company_slug: str) -> List[
             out.append(href)
     return dedup(out)
 
+async def get_total_questions_for_taro_75(page: Page):
+    url = f"{BASE}/interviews/taro-75"
+    await page.goto(url, wait_until="networkidle", timeout=60_000)
+    await scroll_to_bottom(page)
+    hrefs = await page.eval_on_selector(
+        "a[href*='/interviews/questions/']",
+        "els => els.map(e => e.href)"
+    )
+    
+    out: list[str] = []
+    for href in hrefs:
+            out.append(href)
+    return dedup(out)
+
+
 async def parse_question(page: Page) -> Dict[str, Any]:
     # title
     title = (await page.text_content("h1", timeout=10_000)) or ""
@@ -149,7 +164,13 @@ async def scrape_company(browser: Browser, company_slug: str, max_questions: Opt
         "locale_support": ["en"],
         "questions": results
     }
-
+# -------- get Taro 75 questions --------
+async def scrape_taro_75(browser: Browser, concurrency: int, delay_ms: int) -> Dict[str, Any]:
+    context = await browser.new_context()
+    page = await context.new_page()
+    qlinks = await get_total_questions_for_taro_75(page)
+    print(f"Found {len(qlinks)} Taro 75 questions")
+    return {}
 # -------- write YAML --------
 def write_company_yaml(doc: Dict[str, Any], out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -169,38 +190,40 @@ async def main(companies: Optional[List[str]] = None, out_dir: str = "../data/co
         context = await browser.new_context()
         page = await context.new_page()
 
-        if not companies:
-            slugs = await get_all_company_slugs(page)
-        else:
-            slugs = companies
-        if max_companies:
-            slugs = slugs[:max_companies]
-        await page.close()
-        await context.close()
+        # if not companies:
+        #     slugs = await get_all_company_slugs(page)
+        # else:
+        #     slugs = companies
+        # if max_companies:
+        #     slugs = slugs[:max_companies]
+        # await page.close()
+        # await context.close()
 
-        existing = get_existing_company_slugs(out_path)
+        # existing = get_existing_company_slugs(out_path)
 
-        if list_existing:
-            if existing:
-                print("Existing company YAMLs:", ", ".join(sorted(existing)),len(existing))
-            else:
-                print("No existing company YAMLs found.")
-            await browser.close()
-            return
+        # if list_existing:
+        #     if existing:
+        #         print("Existing company YAMLs:", ", ".join(sorted(existing)),len(existing))
+        #     else:
+        #         print("No existing company YAMLs found.")
+        #     await browser.close()
+        #     return
         
-        if skip_existing:
-            pending = [s for s in slugs if s not in existing]
-            skipped = [s for s in slugs if s in existing]
-            if skipped:
-                print(f"Skipping (already built): {', '.join(skipped)}")
-            slugs = pending
-        for slug in slugs:
-            print(f"→ Scraping company: {slug}")
-            doc = await scrape_company(browser, slug, max_questions=max_questions,
-                                       concurrency=concurrency, delay_ms=delay_ms)
-            p = write_company_yaml(doc, out_path)
-            print(f"   ✓ {slug}: {len(doc['questions'])} questions → {p}")
-
+        # if skip_existing:
+        #     pending = [s for s in slugs if s not in existing]
+        #     skipped = [s for s in slugs if s in existing]
+        #     if skipped:
+        #         print(f"Skipping (already built): {', '.join(skipped)}")
+        #     slugs = pending
+        # for slug in slugs:
+        #     print(f"→ Scraping company: {slug}")
+        #     doc = await scrape_company(browser, slug, max_questions=max_questions,
+        #                                concurrency=concurrency, delay_ms=delay_ms)
+        #     p = write_company_yaml(doc, out_path)
+        #     print(f"   ✓ {slug}: {len(doc['questions'])} questions → {p}")
+        taro = await scrape_taro_75(browser, concurrency=concurrency, delay_ms=delay_ms)
+        print(f"Total Taro 75 questions: {len(taro)}")
+        
         await browser.close()
 
 if __name__ == "__main__":
